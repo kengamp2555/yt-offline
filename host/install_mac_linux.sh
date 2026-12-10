@@ -13,6 +13,12 @@ OS="$(uname -s)"
 say() { printf '\n\033[1;32m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m!!\033[0m %s\n' "$*"; }
 
+# Homebrew may be installed but not on PATH yet (fresh install on Apple Silicon).
+for b in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+  if ! command -v brew >/dev/null 2>&1 && [ -x "$b" ]; then
+    eval "$("$b" shellenv)"
+  fi
+done
 have_brew() { command -v brew >/dev/null 2>&1; }
 
 # --- Python >= 3.10 ---------------------------------------------------------
