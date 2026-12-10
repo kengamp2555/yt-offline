@@ -1,0 +1,8 @@
+#ytoff-fab { position: fixed; right: 20px; bottom: 20px; z-index: 2147483000; font: 14px/1.3 system-ui, "Noto Sans Thai", sans-serif; }
+#ytoff-fab .ytoff-main { width: 48px; height: 48px; border-radius: 50%; border: 0; background: #e52d27; color: #fff; font-size: 22px; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+#ytoff-fab .ytoff-main:hover { filter: brightness(1.1); }
+#ytoff-fab .ytoff-menu { display: none; position: absolute; right: 0; bottom: 58px; background: #fff; border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.25); overflow: hidden; min-width: 160px; }
+#ytoff-fab .ytoff-menu.open { display: block; }
+#ytoff-fab .ytoff-menu button { display: block; width: 100%; padding: 10px 14px; border: 0; background: none; text-align: left; font: inherit; color: #111; cursor: pointer; }
+#ytoff-fab .ytoff-menu button:hover { background: #f2f2f2; }
+.ytoff-toast { position: fixed; right: 20px; bottom: 80px; z-index: 2147483001; background: #222; color: #fff; padding: 8px 14px; border-radius: 8px; font: 13px system-ui, "Noto Sans Thai", sans-serif; }

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="icons/48.png" alt="">
+    <h1>YT Offline</h1>
+    <span id="hostBadge" class="badge">…</span>
+  </header>
+
+  <section id="hostError" class="warn" hidden></section>
+
+  <section class="card">
+    <label class="lbl" for="url">ลิงก์ YouTube</label>
+    <input id="url" type="url" placeholder="https://www.youtube.com/watch?v=…">
+    <div id="pageTitle" class="muted small"></div>
+
+    <div class="seg" role="radiogroup" aria-label="รูปแบบไฟล์">
+      <label><input type="radio" name="format" value="mp4"><span>🎬 MP4</span></label>
+      <label><input type="radio" name="format" value="mp3"><span>🎵 MP3</span></label>
+      <label><input type="radio" name="format" value="both"><span>MP4 + MP3</span></label>
+    </div>
+
+    <div class="row">
+      <label class="lbl" for="quality">ความละเอียดวิดีโอ</label>
+      <select id="quality">
+        <option value="360">360p (ไฟล์เล็กสุด)</option>
+        <option value="480">480p</option>
+        <option value="720">720p (แนะนำ)</option>
+        <option value="1080">1080p</option>
+        <option value="best">สูงสุดที่มี</option>
+      </select>
+    </div>
+
+    <label class="check" id="playlistRow" hidden>
+      <input type="checkbox" id="playlist"> โหลดทั้งเพลย์ลิสต์
+    </label>
+
+    <button id="go" class="primary">⬇ ดาวน์โหลด</button>
+  </section>
+
+  <section>
+    <div class="row between">
+      <h2>รายการ</h2>
+      <div>
+        <button id="openFolder" class="link">📂 เปิดโฟลเดอร์</button>
+        <button id="clear" class="link">ล้างรายการ</button>
+      </div>
+    </div>
+    <ul id="jobs"></ul>
+    <p id="empty" class="muted small">ยังไม่มีรายการ</p>
+  </section>
+
+  <details>
+    <summary>ตั้งค่า</summary>
+    <label class="lbl" for="outdir">โฟลเดอร์ปลายทาง (เว้นว่าง = Downloads/YT-Offline)</label>
+    <input id="outdir" type="text" placeholder="เช่น D:\Music\รถ หรือ /Volumes/USB">
+    <div class="small muted" id="versions"></div>
+    <button id="update" class="secondary">อัปเดต yt-dlp</button>
+    <p class="small muted">ถ้าโหลดไม่ได้กะทันหัน ส่วนใหญ่เพราะ YouTube เปลี่ยนระบบ – กดอัปเดต yt-dlp ก่อน</p>
+  </details>
+
+  <script src="popup.js"></script>
+</body>
+</html>

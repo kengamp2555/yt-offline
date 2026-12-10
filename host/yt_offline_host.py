@@ -1,0 +1,323 @@
+#!/usr/bin/env python3
+"""
+YT Offline - Native Messaging host.
+
+Chrome/Edge starts this script and talks to it over stdin/stdout using the
+Native Messaging protocol (4-byte little-endian length + UTF-8 JSON).
+All real work is done by yt-dlp (+ ffmpeg) running as a subprocess.
+
+Messages from the extension:
+  {"type": "ping"}
+  {"type": "download", "id": "...", "url": "...", "format": "mp4"|"mp3"|"both",
+   "quality": "360"|"480"|"720"|"1080"|"best", "playlist": bool, "outdir": "..."}
+  {"type": "cancel", "id": "..."}
+  {"type": "update"}             -> pip install -U yt-dlp
+  {"type": "open_folder", "path": "..."}
+
+Messages to the extension:
+  {"type": "pong", ...versions...}
+  {"type": "progress", "id", "stage", "percent", "speed", "eta", "title"}
+  {"type": "file", "id", "path"}
+  {"type": "done", "id", "ok": bool, "error"?: str, "files": [...]}
+  {"type": "log", "text"}
+"""
+import json
+import os
+import queue
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+IS_WIN = sys.platform.startswith("win")
+
+# Chrome on macOS launches hosts with a minimal PATH, so add the usual
+# Homebrew/MacPorts locations to make ffmpeg and deno findable.
+_extra = ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin",
+          str(Path.home() / ".deno" / "bin")]
+# The installer records where it found ffmpeg / deno (the browser may have
+# been started before they were installed, so its PATH can be stale).
+try:
+    _cfg = json.loads((Path(__file__).with_name("config.json")).read_text("utf-8"))
+    _extra = list(_cfg.get("path_dirs", [])) + _extra
+except Exception:  # noqa: BLE001
+    pass
+os.environ["PATH"] = os.pathsep.join(
+    [os.environ.get("PATH", "")] + [p for p in _extra if os.path.isdir(p)])
+
+DEFAULT_OUTDIR = str(Path.home() / "Downloads" / "YT-Offline")
+
+_out_lock = threading.Lock()
+
+
+def send(msg):
+    data = json.dumps(msg, ensure_ascii=False).encode("utf-8")
+    with _out_lock:
+        sys.stdout.buffer.write(struct.pack("<I", len(data)))
+        sys.stdout.buffer.write(data)
+        sys.stdout.buffer.flush()
+
+
+def read_message():
+    raw = sys.stdin.buffer.read(4)
+    if len(raw) < 4:
+        return None
+    (length,) = struct.unpack("<I", raw)
+    return json.loads(sys.stdin.buffer.read(length).decode("utf-8"))
+
+
+def ytdlp_cmd():
+    """Prefer yt-dlp installed in the same Python (the installer's venv)."""
+    try:
+        import yt_dlp  # noqa: F401
+        return [sys.executable, "-m", "yt_dlp"]
+    except ImportError:
+        exe = shutil.which("yt-dlp")
+        if exe:
+            return [exe]
+    raise RuntimeError("ไม่พบ yt-dlp - กรุณารันสคริปต์ติดตั้งอีกครั้ง")
+
+
+def _version(cmd):
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=20,
+                             **_no_window())
+        return (out.stdout or out.stderr).strip().splitlines()[0]
+    except Exception:
+        return None
+
+
+def _no_window():
+    # Hide console windows that would flash on Windows.
+    if IS_WIN:
+        return {"creationflags": 0x08000000}  # CREATE_NO_WINDOW
+    return {}
+
+
+# ---------------------------------------------------------------------------
+# yt-dlp argument building
+# ---------------------------------------------------------------------------
+
+def video_format(quality):
+    """H.264 + AAC in MP4 plays on practically every car head unit / phone.
+    Fall back to whatever is best if H.264 isn't offered."""
+    h = "" if quality == "best" else f"[height<={int(quality)}]"
+    return (f"bv*{h}[vcodec^=avc1]+ba[ext=m4a]/"
+            f"b{h}[ext=mp4]/"
+            f"bv*{h}+ba/b{h}/b")
+
+
+def common_args(outdir, sub, playlist):
+    base = Path(outdir) / sub
+    if playlist:
+        tmpl = str(base / "%(playlist_title|Playlist)s" /
+                   "%(playlist_index|0)02d - %(title)s.%(ext)s")
+    else:
+        tmpl = str(base / "%(title)s.%(ext)s")
+    return [
+        "--newline", "--no-colors", "--progress",
+        "--yes-playlist" if playlist else "--no-playlist",
+        "--windows-filenames", "--trim-filenames", "150",
+        "--no-overwrites", "--ignore-errors",
+        "--embed-metadata",
+        "-o", tmpl,
+        "--progress-template",
+        "download:@@P %(progress._percent_str)s|%(progress._speed_str)s|"
+        "%(progress._eta_str)s|%(info.title)s",
+        "--print", "after_move:@@F %(filepath)s",
+        "--no-simulate",
+    ]
+
+
+def build_jobs(req):
+    fmt = req.get("format", "mp4")
+    quality = str(req.get("quality", "720"))
+    playlist = bool(req.get("playlist"))
+    outdir = req.get("outdir") or DEFAULT_OUTDIR
+    url = req["url"]
+    jobs = []
+    if fmt in ("mp4", "both"):
+        jobs.append(("MP4", common_args(outdir, "MP4", playlist) + [
+            "-f", video_format(quality),
+            "--merge-output-format", "mp4",
+            "--remux-video", "mp4",
+            "--embed-thumbnail", "--convert-thumbnails", "jpg",
+            url,
+        ]))
+    if fmt in ("mp3", "both"):
+        jobs.append(("MP3", common_args(outdir, "MP3", playlist) + [
+            "-f", "ba/b",
+            "-x", "--audio-format", "mp3", "--audio-quality", "0",
+            # Square cover art looks right on car displays / music apps.
+            "--embed-thumbnail", "--convert-thumbnails", "jpg",
+            "--ppa", "ThumbnailsConvertor:-vf crop=ih:ih",
+            url,
+        ]))
+    return jobs
+
+
+# ---------------------------------------------------------------------------
+# Download worker (one at a time, queued)
+# ---------------------------------------------------------------------------
+
+_jobs = queue.Queue()
+_current = {"id": None, "proc": None, "cancelled": set()}
+
+PCT_RE = re.compile(r"([\d.]+)%")
+
+
+def run_download(req):
+    jid = req["id"]
+    files, errors = [], []
+    try:
+        jobs = build_jobs(req)
+        base = ytdlp_cmd()
+    except Exception as e:  # noqa: BLE001
+        send({"type": "done", "id": jid, "ok": False, "error": str(e), "files": []})
+        return
+
+    for stage, args in jobs:
+        if jid in _current["cancelled"]:
+            break
+        send({"type": "progress", "id": jid, "stage": stage, "percent": 0})
+        proc = subprocess.Popen(
+            base + args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL, text=True, encoding="utf-8",
+            errors="replace", bufsize=1, **_no_window())
+        _current["proc"] = proc
+        for line in proc.stdout:
+            line = line.rstrip("\r\n")
+            if line.startswith("@@P "):
+                pct, speed, eta, title = (line[4:].split("|", 3) + ["", "", ""])[:4]
+                m = PCT_RE.search(pct)
+                send({"type": "progress", "id": jid, "stage": stage,
+                      "percent": float(m.group(1)) if m else None,
+                      "speed": speed.strip(), "eta": eta.strip(),
+                      "title": title.strip()})
+            elif line.startswith("@@F "):
+                path = line[4:].strip()
+                files.append(path)
+                send({"type": "file", "id": jid, "path": path})
+            elif line.startswith("[ExtractAudio]") or line.startswith("[Merger]"):
+                send({"type": "progress", "id": jid, "stage": stage,
+                      "percent": 100, "speed": "", "eta": "กำลังแปลงไฟล์…"})
+            elif "ERROR:" in line:
+                errors.append(line.split("ERROR:", 1)[1].strip())
+            elif line.startswith("WARNING:"):
+                send({"type": "log", "id": jid, "text": line})
+        proc.wait()
+        _current["proc"] = None
+
+    cancelled = jid in _current["cancelled"]
+    _current["cancelled"].discard(jid)
+    ok = bool(files) and not cancelled
+    msg = {"type": "done", "id": jid, "ok": ok, "files": files}
+    if cancelled:
+        msg["error"] = "ยกเลิกแล้ว"
+    elif errors:
+        msg["error"] = errors[-1]
+    elif not files:
+        msg["error"] = "ไม่ได้ไฟล์ (อาจโหลดไว้แล้ว หรือวิดีโอไม่รองรับ)"
+    send(msg)
+
+
+def worker():
+    while True:
+        req = _jobs.get()
+        if req is None:
+            return
+        _current["id"] = req["id"]
+        try:
+            run_download(req)
+        except Exception as e:  # noqa: BLE001
+            send({"type": "done", "id": req["id"], "ok": False,
+                  "error": f"{type(e).__name__}: {e}", "files": []})
+        _current["id"] = None
+
+
+# ---------------------------------------------------------------------------
+# Other commands
+# ---------------------------------------------------------------------------
+
+def do_ping():
+    try:
+        yv = _version(ytdlp_cmd() + ["--version"])
+    except Exception:
+        yv = None
+    send({"type": "pong",
+          "ytdlp": yv,
+          "ffmpeg": _version(["ffmpeg", "-version"]),
+          "deno": _version(["deno", "--version"]),
+          "python": sys.version.split()[0],
+          "outdir": DEFAULT_OUTDIR})
+
+
+def do_update():
+    send({"type": "log", "text": "กำลังอัปเดต yt-dlp…"})
+    r = subprocess.run(
+        [sys.executable, "-m", "pip", "install", "-U", "--quiet",
+         "yt-dlp[default]"],
+        capture_output=True, text=True, **_no_window())
+    ok = r.returncode == 0
+    send({"type": "updated", "ok": ok,
+          "error": None if ok else (r.stderr or r.stdout)[-500:]})
+    do_ping()
+
+
+def do_open_folder(path):
+    path = path or DEFAULT_OUTDIR
+    if os.path.isfile(path):
+        # Show the file selected in Explorer / Finder.
+        if IS_WIN:
+            subprocess.Popen(["explorer", "/select,", os.path.normpath(path)])
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", "-R", path])
+        else:
+            subprocess.Popen(["xdg-open", os.path.dirname(path)])
+        return
+    os.makedirs(path, exist_ok=True)
+    if IS_WIN:
+        os.startfile(path)  # noqa: S606
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", path])
+    else:
+        subprocess.Popen(["xdg-open", path])
+
+
+def do_cancel(jid):
+    _current["cancelled"].add(jid)
+    proc = _current["proc"]
+    if _current["id"] == jid and proc and proc.poll() is None:
+        proc.terminate()
+
+
+def main():
+    threading.Thread(target=worker, daemon=True).start()
+    while True:
+        msg = read_message()
+        if msg is None:  # browser closed the port
+            break
+        t = msg.get("type")
+        try:
+            if t == "ping":
+                do_ping()
+            elif t == "download":
+                _jobs.put(msg)
+            elif t == "cancel":
+                do_cancel(msg.get("id"))
+            elif t == "update":
+                threading.Thread(target=do_update, daemon=True).start()
+            elif t == "open_folder":
+                do_open_folder(msg.get("path"))
+        except Exception as e:  # noqa: BLE001
+            send({"type": "log", "text": f"error: {e}"})
+    proc = _current["proc"]
+    if proc and proc.poll() is None:
+        proc.terminate()
+
+
+if __name__ == "__main__":
+    main()
