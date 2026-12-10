@@ -5,7 +5,7 @@
 const HOST = "com.ytoffline.host";
 const MAX_HISTORY = 50;
 
-const DEFAULT_SETTINGS = { format: "mp4", quality: "720", outdir: "" };
+const DEFAULT_SETTINGS = { format: "mp4", quality: "720", outdir: "", cookies: "" };
 
 let port = null;
 
@@ -136,7 +136,13 @@ function cleanUrl(url, playlist) {
   }
 }
 
+// "(11) Song - YouTube" -> "Song"  (drop notification count and suffix)
+function cleanTitle(t) {
+  return (t || "").replace(/^\(\d+\+?\)\s*/, "").replace(/ - YouTube( Music)?$/, "").trim();
+}
+
 async function startDownload({ url, format, quality, playlist, title }) {
+  title = cleanTitle(title);
   const s = await getSettings();
   format = format || s.format;
   quality = quality || s.quality;
@@ -163,6 +169,7 @@ async function startDownload({ url, format, quality, playlist, title }) {
     quality,
     playlist: job.playlist,
     outdir: s.outdir || undefined,
+    cookies: s.cookies || undefined,
   });
   return id;
 }
@@ -226,6 +233,6 @@ chrome.runtime.onInstalled.addListener(() => {
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   const url = info.linkUrl || info.srcUrl || info.pageUrl || tab?.url;
   if (!url || !/youtube\.com|youtu\.be/.test(url)) return;
-  const title = info.linkUrl ? "" : (tab?.title || "").replace(/ - YouTube$/, "");
+  const title = info.linkUrl ? "" : cleanTitle(tab?.title);
   startDownload({ url, format: info.menuItemId, title });
 });

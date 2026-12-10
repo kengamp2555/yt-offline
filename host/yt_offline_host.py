@@ -30,6 +30,7 @@ import struct
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 IS_WIN = sys.platform.startswith("win")
@@ -169,6 +170,46 @@ _current = {"id": None, "proc": None, "cancelled": set()}
 PCT_RE = re.compile(r"([\d.]+)%")
 
 
+BOT_RE = re.compile(r"not a bot|Sign in to confirm|HTTP Error 429|HTTP Error 403", re.I)
+RETRY_DELAYS = [3, 8]  # seconds to wait before attempt 2 and 3
+
+BOT_HINT = ("YouTube สงสัยว่าเป็นบอท (ลองใหม่อัตโนมัติแล้วยังไม่ผ่าน) – "
+            "ไปที่ ตั้งค่า → ใช้คุกกี้ YouTube จากเบราว์เซอร์ แล้วกดลองใหม่")
+
+
+def run_stage(jid, stage, cmd, files):
+    """Run one yt-dlp command. Returns list of error lines."""
+    errors = []
+    proc = subprocess.Popen(
+        cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        stdin=subprocess.DEVNULL, text=True, encoding="utf-8",
+        errors="replace", bufsize=1, **_no_window())
+    _current["proc"] = proc
+    for line in proc.stdout:
+        line = line.rstrip("\r\n")
+        if line.startswith("@@P "):
+            pct, speed, eta, title = (line[4:].split("|", 3) + ["", "", ""])[:4]
+            m = PCT_RE.search(pct)
+            send({"type": "progress", "id": jid, "stage": stage,
+                  "percent": float(m.group(1)) if m else None,
+                  "speed": speed.strip(), "eta": eta.strip(),
+                  "title": title.strip()})
+        elif line.startswith("@@F "):
+            path = line[4:].strip()
+            files.append(path)
+            send({"type": "file", "id": jid, "path": path})
+        elif line.startswith("[ExtractAudio]") or line.startswith("[Merger]"):
+            send({"type": "progress", "id": jid, "stage": stage,
+                  "percent": 100, "speed": "", "eta": "กำลังแปลงไฟล์…"})
+        elif "ERROR:" in line:
+            errors.append(line.split("ERROR:", 1)[1].strip())
+        elif line.startswith("WARNING:"):
+            send({"type": "log", "id": jid, "text": line})
+    proc.wait()
+    _current["proc"] = None
+    return errors
+
+
 def run_download(req):
     jid = req["id"]
     files, errors = [], []
@@ -179,37 +220,29 @@ def run_download(req):
         send({"type": "done", "id": jid, "ok": False, "error": str(e), "files": []})
         return
 
+    cookies = req.get("cookies")
+    if cookies:
+        base = base + ["--cookies-from-browser", cookies]
+
+    bot_blocked = False
     for stage, args in jobs:
-        if jid in _current["cancelled"]:
-            break
-        send({"type": "progress", "id": jid, "stage": stage, "percent": 0})
-        proc = subprocess.Popen(
-            base + args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            stdin=subprocess.DEVNULL, text=True, encoding="utf-8",
-            errors="replace", bufsize=1, **_no_window())
-        _current["proc"] = proc
-        for line in proc.stdout:
-            line = line.rstrip("\r\n")
-            if line.startswith("@@P "):
-                pct, speed, eta, title = (line[4:].split("|", 3) + ["", "", ""])[:4]
-                m = PCT_RE.search(pct)
-                send({"type": "progress", "id": jid, "stage": stage,
-                      "percent": float(m.group(1)) if m else None,
-                      "speed": speed.strip(), "eta": eta.strip(),
-                      "title": title.strip()})
-            elif line.startswith("@@F "):
-                path = line[4:].strip()
-                files.append(path)
-                send({"type": "file", "id": jid, "path": path})
-            elif line.startswith("[ExtractAudio]") or line.startswith("[Merger]"):
-                send({"type": "progress", "id": jid, "stage": stage,
-                      "percent": 100, "speed": "", "eta": "กำลังแปลงไฟล์…"})
-            elif "ERROR:" in line:
-                errors.append(line.split("ERROR:", 1)[1].strip())
-            elif line.startswith("WARNING:"):
-                send({"type": "log", "id": jid, "text": line})
-        proc.wait()
-        _current["proc"] = None
+        for attempt in range(len(RETRY_DELAYS) + 1):
+            if jid in _current["cancelled"]:
+                break
+            if attempt:
+                wait = RETRY_DELAYS[attempt - 1]
+                send({"type": "progress", "id": jid, "stage": stage, "percent": 0,
+                      "speed": "", "eta": f"YouTube บล็อกชั่วคราว ลองใหม่ครั้งที่ {attempt + 1} ใน {wait} วิ…"})
+                time.sleep(wait)
+            else:
+                send({"type": "progress", "id": jid, "stage": stage, "percent": 0})
+            before = len(files)
+            errs = run_stage(jid, stage, base + args, files)
+            errors += errs
+            # Retry only when nothing was saved and YouTube blocked us.
+            bot_blocked = len(files) == before and any(BOT_RE.search(e) for e in errs)
+            if not bot_blocked:
+                break
 
     cancelled = jid in _current["cancelled"]
     _current["cancelled"].discard(jid)
@@ -217,7 +250,10 @@ def run_download(req):
     msg = {"type": "done", "id": jid, "ok": ok, "files": files}
     if cancelled:
         msg["error"] = "ยกเลิกแล้ว"
-    elif errors:
+    elif bot_blocked:
+        msg["error"] = BOT_HINT if not cookies else (
+            "YouTube ยังบล็อกอยู่ แม้ใช้คุกกี้แล้ว – ลองเปิดคลิปนี้ในเบราว์เซอร์ให้เล่นได้ก่อน แล้วรอสักพักค่อยลองใหม่")
+    elif errors and not ok:
         msg["error"] = errors[-1]
     elif not files:
         msg["error"] = "ไม่ได้ไฟล์ (อาจโหลดไว้แล้ว หรือวิดีโอไม่รองรับ)"

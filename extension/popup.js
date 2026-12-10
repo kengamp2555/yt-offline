@@ -1,7 +1,7 @@
 const $ = (s) => document.querySelector(s);
 const send = (msg) => chrome.runtime.sendMessage(msg);
 
-const DEFAULTS = { format: "mp4", quality: "720", outdir: "" };
+const DEFAULTS = { format: "mp4", quality: "720", outdir: "", cookies: "" };
 const FORMAT_LABEL = { mp4: "MP4", mp3: "MP3", both: "MP4+MP3" };
 const STATUS_LABEL = { queued: "รอคิว", running: "กำลังโหลด", done: "เสร็จแล้ว", error: "ผิดพลาด" };
 
@@ -17,11 +17,12 @@ async function init() {
   document.querySelector(`input[name=format][value=${s.format}]`).checked = true;
   $("#quality").value = s.quality;
   $("#outdir").value = s.outdir;
+  $("#cookies").value = s.cookies;
 
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (tab && isYouTube(tab.url)) {
     $("#url").value = tab.url;
-    $("#pageTitle").textContent = (tab.title || "").replace(/ - YouTube( Music)?$/, "");
+    $("#pageTitle").textContent = (tab.title || "").replace(/^\(\d+\+?\)\s*/, "").replace(/ - YouTube( Music)?$/, "");
   }
   refreshPlaylistRow();
   syncQualityState();
@@ -34,6 +35,7 @@ async function init() {
   );
   $("#quality").addEventListener("change", (e) => chrome.storage.sync.set({ quality: e.target.value }));
   $("#outdir").addEventListener("change", (e) => chrome.storage.sync.set({ outdir: e.target.value.trim() }));
+  $("#cookies").addEventListener("change", (e) => chrome.storage.sync.set({ cookies: e.target.value }));
   $("#url").addEventListener("input", () => { $("#pageTitle").textContent = ""; refreshPlaylistRow(); });
 
   $("#go").addEventListener("click", onDownload);

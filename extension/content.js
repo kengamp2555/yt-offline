@@ -13,7 +13,7 @@
 
   function videoTitle() {
     const h = document.querySelector("ytd-watch-metadata h1, h1.ytd-watch-metadata");
-    return (h?.textContent || document.title.replace(/ - YouTube$/, "")).trim();
+    return (h?.textContent || document.title).trim();
   }
 
   function build() {
