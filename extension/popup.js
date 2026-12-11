@@ -21,7 +21,7 @@ async function init() {
   $("#fbBox").checked = s.fbBox !== false;
 
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  if (tab && isYouTube(tab.url)) {
+  if (tab && isYouTube(tab.url) && /watch|shorts|youtu\.be|playlist|\/reel|\/videos\/|\/posts\/|story_fbid|fb\.watch|\/share\//.test(tab.url)) {
     $("#url").value = tab.url;
     $("#pageTitle").textContent = (tab.title || "").replace(/^\(\d+\+?\)\s*/, "").replace(/ [-|] (YouTube( Music)?|Facebook)$/, "");
   }

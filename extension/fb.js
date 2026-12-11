@@ -59,6 +59,25 @@
     return null;
   }
 
+  function isMediaUrl(u) {
+    return !!u && (YT_RE.test(u) || VIDEO_LINK_RE.test(u) || POST_LINK_RE.test(u));
+  }
+
+  // Facebook leaves many post links as href="#" and fills in the real URL
+  // only when the mouse goes over them. Nudge them so we can read the URL.
+  function primeLinks(scope) {
+    for (const a of scope.querySelectorAll('a[href="#"], a[href$="#"], a[role="link"]:not([href])')) {
+      for (const type of ["mouseover", "mouseenter", "focusin"]) {
+        a.dispatchEvent(new (type === "focusin" ? FocusEvent : MouseEvent)(type, { bubbles: type !== "mouseenter" }));
+      }
+    }
+  }
+
+  function findMediaLink(scope) {
+    const links = [...scope.querySelectorAll("a[href]")].map((a) => a.href);
+    return links.find((h) => VIDEO_LINK_RE.test(h)) || links.find((h) => POST_LINK_RE.test(h)) || null;
+  }
+
   function videoUrlFor(el) {
     // Watching a single video / reel: the page itself is the video.
     if (VIDEO_LINK_RE.test(location.href)) {
@@ -69,12 +88,14 @@
     }
     const scope = postOf(el);
     if (!scope) return VIDEO_LINK_RE.test(location.href) ? absUrl(location.href) : null;
-    const links = [...scope.querySelectorAll("a[href]")].map((a) => a.href);
-    return absUrl(
-      links.find((h) => VIDEO_LINK_RE.test(h)) ||
-      links.find((h) => POST_LINK_RE.test(h)) ||
-      (VIDEO_LINK_RE.test(location.href) ? location.href : "")
-    );
+    let found = findMediaLink(scope);
+    if (!found) {
+      primeLinks(scope);
+      found = findMediaLink(scope);
+    }
+    if (!found && VIDEO_LINK_RE.test(location.href)) found = location.href;
+    const url = found && absUrl(found);
+    return isMediaUrl(url) ? url : null;
   }
 
   function postTitle(el) {
@@ -85,7 +106,7 @@
 
   function inspect(el) {
     if (!el || el.nodeType !== 1) return null;
-    if (el.id === "ytoff-chip") return { kind: "video", url: el.dataset.url, title: el.dataset.title };
+    if (el.id === "ytoff-chip") return { kind: el.dataset.url ? "video" : "novideo", url: el.dataset.url, title: el.dataset.title };
     const img = el.closest("img, image") || (el.tagName === "A" ? el.querySelector("img") : null);
     const player = playerOf(el);
     if (player && (!img || player.contains(img) || player.parentElement?.contains(img))) {
@@ -97,16 +118,23 @@
       if (src) return { kind: "image", url: src, title: postTitle(img) };
     }
     const a = el.closest("a[href]");
-    if (a) return classifyUrl(a.href, postTitle(a));
-    return null;
+    const fromLink = a ? classifyUrl(a.href, postTitle(a)) : null;
+    if (fromLink) return fromLink;
+    // Dragged something else inside a post: use the post's video if it has one.
+    const post = postOf(el);
+    if (post?.querySelector("video")) {
+      const url = videoUrlFor(post.querySelector("video"));
+      if (url) return { kind: "video", url, title: postTitle(post) };
+    }
+    return { kind: "none" };
   }
 
   function classifyUrl(url, title = "") {
     url = absUrl(url);
     if (!url) return null;
-    if (YT_RE.test(url) || VIDEO_LINK_RE.test(url) || POST_LINK_RE.test(url)) return { kind: "video", url, title };
+    if (isMediaUrl(url)) return { kind: "video", url, title };
     if (/\.(jpe?g|png|webp|gif)(\?|$)/i.test(url) || /scontent|fbcdn\.net/.test(url)) return { kind: "image", url, title };
-    return { kind: "video", url, title }; // let yt-dlp try
+    return null; // e.g. "#" or the home feed – not something we can download
   }
 
   // ---------------- drop box ----------------
@@ -204,7 +232,9 @@
 
   async function handle(info, fmt) {
     if (!info?.url) {
-      setMsg("ไม่เจอรูปหรือวิดีโอ – ลองลากปุ่ม ⬇ บนวิดีโอ หรือลากเวลาโพสต์มาแทน", false);
+      setMsg(info?.kind === "novideo"
+        ? "หาลิงก์ของคลิปนี้ไม่เจอ (โพสต์โฆษณามักไม่มีลิงก์) – ลองคลิกเปิดคลิปให้เต็มจอก่อน แล้วค่อยกด ⬇ อีกครั้ง"
+        : "ไม่เจอรูปหรือวิดีโอ – ลองลากปุ่ม ⬇ บนวิดีโอ หรือลากเวลาโพสต์มาแทน", false);
       return;
     }
     try {
@@ -236,7 +266,7 @@
   chip.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
-    handle({ kind: "video", url: chip.dataset.url, title: chip.dataset.title }, "media");
+    handle({ kind: chip.dataset.url ? "video" : "novideo", url: chip.dataset.url, title: chip.dataset.title }, "media");
   });
 
   function placeChip() {
@@ -246,6 +276,11 @@
     chip.style.left = r.left + 10 + "px";
     chip.style.top = Math.max(r.top, 0) + 10 + "px";
     chip.style.display = "flex";
+  }
+  function setChipUrl(url) {
+    chip.dataset.url = url || "";
+    chip.classList.toggle("nourl", !url);
+    chip.title = url ? "ลากไปที่กล่อง หรือคลิกเพื่อโหลดวิดีโอ" : "ยังหาลิงก์คลิปนี้ไม่เจอ – ลองเปิดคลิปให้เต็มจอ";
   }
   function hideChip() {
     chip.style.display = "none";
@@ -262,16 +297,17 @@
     // Still inside the current video?
     if (chipVideo) {
       const r = chipVideo.getBoundingClientRect();
-      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return;
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+        if (!chip.dataset.url) setChipUrl(videoUrlFor(chipVideo)); // links may have filled in by now
+        return;
+      }
     }
     const v = playerOf(e.target);
     if (!v) return hideChip();
     const r = v.getBoundingClientRect();
     if (!(e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom)) return hideChip();
-    const url = videoUrlFor(v);
-    if (!url) return hideChip();
     chipVideo = v;
-    chip.dataset.url = url;
+    setChipUrl(videoUrlFor(v));
     chip.dataset.title = postTitle(v);
     if (!chip.isConnected) document.body.append(chip);
     placeChip();
