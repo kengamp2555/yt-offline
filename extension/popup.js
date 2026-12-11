@@ -96,13 +96,17 @@ function renderHost(h) {
     badge.textContent = "พร้อม";
     badge.className = "badge ok";
     const missing = [];
-    if (!h.ytdlp) missing.push("yt-dlp");
-    if (!h.ffmpeg) missing.push("ffmpeg (จำเป็นสำหรับรวมไฟล์/แปลง MP3)");
-    if (!h.deno) missing.push("deno (YouTube ต้องใช้ในการถอดรหัสลิงก์)");
+    const extVer = chrome.runtime.getManifest().version;
+    if (h.host_version !== extVer) {
+      missing.push(`ตัวช่วยในเครื่องเป็นเวอร์ชันเก่า (${h.host_version || "ไม่ทราบ"} ≠ ${extVer}) – รันสคริปต์ติดตั้งอีกครั้ง แล้วปิด Chrome ด้วย ⌘Q`);
+    }
+    if (!h.ytdlp) missing.push("ยังขาด yt-dlp – รันสคริปต์ติดตั้งอีกครั้ง");
+    if (!h.ffmpeg) missing.push("ยังขาด ffmpeg (จำเป็นสำหรับรวมไฟล์/แปลง MP3)");
+    if (!h.deno) missing.push("ยังขาด deno (YouTube ต้องใช้ในการถอดรหัสลิงก์)");
     box.hidden = missing.length === 0;
-    box.textContent = missing.length ? "ยังขาด: " + missing.join(", ") + " – รันสคริปต์ติดตั้งอีกครั้ง" : "";
+    box.textContent = missing.join(" • ");
     $("#versions").textContent =
-      `yt-dlp ${h.ytdlp || "–"} · ffmpeg ${h.ffmpeg ? "✓" : "✗"} · deno ${h.deno ? "✓" : "✗"} · Python ${h.python}`;
+      `ตัวช่วย v${h.host_version || "?"} · yt-dlp ${h.ytdlp || "–"} · ffmpeg ${h.ffmpeg ? "✓" : "✗"} · deno ${h.deno ? "✓" : "✗"} · Python ${h.python}`;
   } else {
     badge.textContent = "ไม่พร้อม";
     badge.className = "badge bad";

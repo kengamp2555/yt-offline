@@ -49,6 +49,7 @@ except Exception:  # noqa: BLE001
 os.environ["PATH"] = os.pathsep.join(
     [os.environ.get("PATH", "")] + [p for p in _extra if os.path.isdir(p)])
 
+HOST_VERSION = "1.3.0"  # keep in step with extension/manifest.json
 DEFAULT_OUTDIR = str(Path.home() / "Downloads" / "YT-Offline")
 
 _out_lock = threading.Lock()
@@ -177,7 +178,9 @@ PCT_RE = re.compile(r"([\d.]+)%")
 
 
 BOT_RE = re.compile(r"not a bot|Sign in to confirm|HTTP Error 429|HTTP Error 403", re.I)
-RETRY_DELAYS = [3, 8]  # seconds to wait before attempt 2 and 3
+RETRY_DELAYS = [3, 8]
+NAME_TOO_LONG_RE = re.compile(r"File name too long|Errno (36|63)|ENAMETOOLONG", re.I)
+SHORT_NAME = "%(title).60B [%(id)s].%(ext)s"  # seconds to wait before attempt 2 and 3
 
 BOT_HINT = ("YouTube สงสัยว่าเป็นบอท (ลองใหม่อัตโนมัติแล้วยังไม่ผ่าน) – "
             "ไปที่ ตั้งค่า → ใช้คุกกี้ YouTube จากเบราว์เซอร์ แล้วกดลองใหม่")
@@ -209,6 +212,8 @@ def run_stage(jid, stage, cmd, files):
                   "percent": 100, "speed": "", "eta": "กำลังแปลงไฟล์…"})
         elif "ERROR:" in line:
             errors.append(line.split("ERROR:", 1)[1].strip())
+        elif NAME_TOO_LONG_RE.search(line) or re.match(r"(OS|Permission|FileNotFound)Error:", line):
+            errors.append(re.sub(r"^\w+Error:\s*", "", line))  # crash without an ERROR: line
         elif line.startswith("WARNING:"):
             send({"type": "log", "id": jid, "text": line})
     proc.wait()
@@ -245,6 +250,16 @@ def run_download(req):
             before = len(files)
             errs = run_stage(jid, stage, base + args, files)
             errors += errs
+            # File name still too long for the disk (very long titles):
+            # retry once with a short "title [id]" name.
+            if len(files) == before and any(NAME_TOO_LONG_RE.search(e) for e in errs) \
+                    and "-o" in args and not args[args.index("-o") + 1].endswith(SHORT_NAME):
+                i = args.index("-o")
+                args = args[:i + 1] + [str(Path(args[i + 1]).parent / SHORT_NAME)] + args[i + 2:]
+                send({"type": "progress", "id": jid, "stage": stage, "percent": 0,
+                      "speed": "", "eta": "ชื่อไฟล์ยาวเกิน – ลองใหม่ด้วยชื่อสั้น…"})
+                errs = run_stage(jid, stage, base + args, files)
+                errors += errs
             # Retry only when nothing was saved and YouTube blocked us.
             bot_blocked = len(files) == before and any(BOT_RE.search(e) for e in errs)
             if not bot_blocked:
@@ -292,6 +307,7 @@ def do_ping():
     except Exception:
         yv = None
     send({"type": "pong",
+          "host_version": HOST_VERSION,
           "ytdlp": yv,
           "ffmpeg": _version(["ffmpeg", "-version"]),
           "deno": _version(["deno", "--version"]),
