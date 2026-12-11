@@ -45,11 +45,20 @@ async function init() {
   $("#clear").addEventListener("click", () => send({ cmd: "clear" }));
   $("#openFolder").addEventListener("click", () => send({ cmd: "openFolder" }));
   $("#update").addEventListener("click", () => send({ cmd: "update" }));
+  $("#appVer").textContent = "v" + chrome.runtime.getManifest().version;
+  $("#selfUpdate").addEventListener("click", () => {
+    $("#selfUpdate").disabled = true;
+    $("#selfStatus").textContent = "กำลังเช็กกับ GitHub…";
+    send({ cmd: "selfUpdate" });
+    setTimeout(() => { $("#selfUpdate").disabled = false; }, 5000);
+  });
+  chrome.storage.local.get("selfUpdate").then(({ selfUpdate }) => selfUpdate && renderSelfUpdate(selfUpdate, false));
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     if (changes.jobs) renderJobs(changes.jobs.newValue || []);
     if (changes.host) renderHost(changes.host.newValue);
+    if (changes.selfUpdate) renderSelfUpdate(changes.selfUpdate.newValue, true);
   });
   const { jobs = [], host } = await chrome.storage.local.get(["jobs", "host"]);
   renderJobs(jobs);
@@ -86,6 +95,20 @@ async function onDownload() {
   });
   btn.textContent = "✓ เพิ่มเข้าคิวแล้ว";
   setTimeout(() => { btn.disabled = false; btn.textContent = "⬇ ดาวน์โหลด"; }, 1200);
+}
+
+function renderSelfUpdate(u, fresh) {
+  const st = $("#selfStatus");
+  if (!u) return;
+  if (!u.ok && u.error === "not_installed") {
+    st.innerHTML = 'ยังอัปเดตเองไม่ได้ เพราะติดตั้งจาก zip • ติดตั้งใหม่ด้วยคำสั่งใน <a href="https://kengamp2555.github.io/yt-offline/" target="_blank">หน้าติดตั้ง</a> ครั้งเดียว';
+  } else if (!u.ok) {
+    st.textContent = "เช็กอัปเดตไม่สำเร็จ: " + (u.error || "");
+  } else if (u.changed) {
+    st.textContent = `⬇️ ได้ v${u.version} แล้ว กำลังรีโหลด…`;
+  } else if (fresh) {
+    st.textContent = `ใช้เวอร์ชันล่าสุดอยู่แล้ว ✓ (v${u.version})`;
+  }
 }
 
 function renderHost(h) {

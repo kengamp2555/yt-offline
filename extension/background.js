@@ -110,6 +110,10 @@ async function onHostMessage(m) {
     case "updated":
       notify(m.ok ? "อัปเดต yt-dlp แล้ว" : "อัปเดต yt-dlp ไม่สำเร็จ", m.error || "");
       break;
+    case "self_updated":
+      await chrome.storage.local.set({ selfUpdate: { ...m, at: Date.now() } });
+      if (m.ok && m.changed) reloadIfFilesChanged();
+      break;
   }
 }
 
@@ -240,6 +244,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
         post({ type: "update" });
         reply({});
         break;
+      case "selfUpdate":
+        await chrome.storage.local.remove("selfUpdate");
+        post({ type: "self_update" });
+        reply({});
+        break;
       case "openFolder": {
         const s = await getSettings();
         post({ type: "open_folder", path: msg.path || s.outdir || undefined });
@@ -258,6 +267,34 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     }
   })();
   return true; // async reply
+});
+
+// ---------- self update ----------
+// The helper downloads new versions into ~/YTOffline/extension (the folder loaded with
+// "Load unpacked"); when manifest.json on disk has a new version, reload once nothing is downloading.
+const VER = chrome.runtime.getManifest().version;
+async function busy() {
+  return (await getJobs()).some((j) => j.status === "queued" || j.status === "running");
+}
+async function reloadIfFilesChanged() {
+  try {
+    const disk = await (await fetch(chrome.runtime.getURL("manifest.json") + "?t=" + Date.now(), { cache: "no-store" })).json();
+    if (!disk.version || disk.version === VER || (await busy())) return;
+    await chrome.storage.local.set({ justUpdated: { from: VER, to: disk.version, at: Date.now() } });
+    chrome.runtime.reload();
+  } catch (e) {}
+}
+async function selfUpdate() {
+  if (await busy()) return;
+  post({ type: "self_update" });
+}
+chrome.alarms.create("self-update", { delayInMinutes: 1, periodInMinutes: 30 });
+chrome.alarms.onAlarm.addListener((a) => {
+  if (a.name === "self-update") { selfUpdate(); reloadIfFilesChanged(); }
+});
+chrome.runtime.onInstalled.addListener(async () => {
+  const { justUpdated: j } = await chrome.storage.local.get("justUpdated");
+  if (j && j.to === VER && Date.now() - j.at < 10 * 60e3) notify(`YT Offline อัปเดตเป็น v${VER} แล้ว ✅`, "อัปเดตอัตโนมัติจาก GitHub");
 });
 
 // ---------- right-click menu ----------

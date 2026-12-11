@@ -13,6 +13,8 @@ Messages from the extension:
   {"type": "cancel", "id": "..."}
   {"type": "update"}             -> pip install -U yt-dlp
   {"type": "open_folder", "path": "..."}
+  {"type": "self_update"}        -> download the latest extension + host from GitHub
+                                    into ~/YTOffline (installed by get.sh / get.ps1)
 
 Messages to the extension:
   {"type": "pong", ...versions...}
@@ -20,6 +22,7 @@ Messages to the extension:
   {"type": "file", "id", "path"}
   {"type": "done", "id", "ok": bool, "error"?: str, "files": [...]}
   {"type": "log", "text"}
+  {"type": "self_updated", "ok", "version", "changed", "error"?}
 """
 import json
 import os
@@ -49,7 +52,7 @@ except Exception:  # noqa: BLE001
 os.environ["PATH"] = os.pathsep.join(
     [os.environ.get("PATH", "")] + [p for p in _extra if os.path.isdir(p)])
 
-HOST_VERSION = "1.3.0"  # keep in step with extension/manifest.json
+HOST_VERSION = "1.4.0"  # keep in step with extension/manifest.json
 DEFAULT_OUTDIR = str(Path.home() / "Downloads" / "YT-Offline")
 
 _out_lock = threading.Lock()
@@ -327,6 +330,93 @@ def do_update():
     do_ping()
 
 
+# ---------------------------------------------------------------------------
+# Self update: ~/YTOffline holds the extension the browser loads (Load unpacked)
+# plus a copy of host/. New versions come straight from the GitHub repo.
+# ---------------------------------------------------------------------------
+REPO = "kengamp2555/yt-offline"
+APP_DIR = Path.home() / "YTOffline"
+_update_lock = threading.Lock()
+
+
+def _http(url, accept=None, timeout=30):
+    import ssl
+    import urllib.request
+    try:
+        import certifi  # comes with yt-dlp[default]; python.org builds lack CA certs
+        ctx = ssl.create_default_context(cafile=certifi.where())
+    except Exception:  # noqa: BLE001
+        ctx = ssl.create_default_context()
+    req = urllib.request.Request(url, headers={"User-Agent": "yt-offline-updater",
+                                               **({"Accept": accept} if accept else {})})
+    with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:  # noqa: S310
+        return r.read()
+
+
+def _manifest_version(path):
+    try:
+        return json.loads(Path(path).read_text("utf-8")).get("version", "")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def do_self_update():
+    if not _update_lock.acquire(blocking=False):
+        return
+    try:
+        ext_dir = APP_DIR / "extension"
+        if not (ext_dir / "manifest.json").exists():
+            send({"type": "self_updated", "ok": False, "error": "not_installed"})
+            return
+        import io
+        import tempfile
+        import zipfile
+        # latest commit id -> immutable archive URL (no stale CDN cache)
+        try:
+            sha = _http(f"https://api.github.com/repos/{REPO}/commits/main",
+                        accept="application/vnd.github.sha", timeout=15).decode().strip()
+        except Exception:  # noqa: BLE001
+            sha = ""
+        if not re.fullmatch(r"[0-9a-f]{40}", sha):
+            sha = "main"
+        current = _manifest_version(ext_dir / "manifest.json")
+        remote = json.loads(_http(f"https://raw.githubusercontent.com/{REPO}/{sha}/extension/manifest.json",
+                                  timeout=15)).get("version", "")
+        changed = False
+        if remote and remote != current:
+            data = _http(f"https://codeload.github.com/{REPO}/zip/{sha}", timeout=120)
+            with tempfile.TemporaryDirectory() as tmp:
+                zipfile.ZipFile(io.BytesIO(data)).extractall(tmp)
+                root = next(Path(tmp).iterdir())
+                new_ext = root / "extension"
+                if _manifest_version(new_ext / "manifest.json") != remote:
+                    raise RuntimeError("downloaded files do not match the new version")
+                # host first (takes effect the next time the browser starts the helper)
+                shutil.copytree(root / "host", APP_DIR / "host", dirs_exist_ok=True)
+                shutil.copy2(root / "host" / "yt_offline_host.py", Path(__file__).with_name("yt_offline_host.py"))
+                for extra in ("README.md", "index.html", "get.sh", "get.ps1"):
+                    if (root / extra).exists():
+                        shutil.copy2(root / extra, APP_DIR / extra)
+                # extension: everything, manifest.json last (the extension reloads when it sees it)
+                for item in new_ext.iterdir():
+                    if item.name == "manifest.json":
+                        continue
+                    if item.is_dir():
+                        shutil.copytree(item, ext_dir / item.name, dirs_exist_ok=True)
+                    else:
+                        shutil.copy2(item, ext_dir / item.name)
+                shutil.copy2(new_ext / "manifest.json", ext_dir / "manifest.json")
+            changed = True
+            with open(APP_DIR / "update.log", "a", encoding="utf-8") as f:
+                f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {current or 'none'} -> {remote}\n")
+        send({"type": "self_updated", "ok": True, "changed": changed,
+              "version": _manifest_version(ext_dir / "manifest.json")})
+    except Exception as e:  # noqa: BLE001
+        send({"type": "self_updated", "ok": False, "error": str(e)[:300]})
+    finally:
+        _update_lock.release()
+
+
 def do_open_folder(path):
     path = path or DEFAULT_OUTDIR
     if os.path.isfile(path):
@@ -372,6 +462,8 @@ def main():
                 threading.Thread(target=do_update, daemon=True).start()
             elif t == "open_folder":
                 do_open_folder(msg.get("path"))
+            elif t == "self_update":
+                threading.Thread(target=do_self_update, daemon=True).start()
         except Exception as e:  # noqa: BLE001
             send({"type": "log", "text": f"error: {e}"})
     proc = _current["proc"]

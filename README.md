@@ -21,6 +21,25 @@ Extension สำหรับ Chrome / Edge / Brave ใช้โหลดวิ�
 
 ## ติดตั้ง (ทำครั้งเดียว)
 
+### แบบง่าย + อัปเดตอัตโนมัติ (แนะนำ)
+
+หน้าติดตั้ง: **https://kengamp2555.github.io/yt-offline/**
+
+**macOS** เปิด Terminal แล้ววาง
+```bash
+curl -fsSL https://raw.githubusercontent.com/kengamp2555/yt-offline/main/get.sh | bash
+```
+**Windows** เปิด PowerShell แล้ววาง
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/kengamp2555/yt-offline/main/get.ps1 | iex"
+```
+จะได้โฟลเดอร์ `YTOffline` ในโฟลเดอร์บ้าน → `chrome://extensions` → Developer mode → **Load unpacked** เลือก `YTOffline/extension` → ปิดเบราว์เซอร์แล้วเปิดใหม่
+
+ต่อจากนั้นแอปเช็กอัปเดตเองทุก 30 นาที (ตอนไม่มีงานโหลดค้าง) ถ้ามีเวอร์ชันใหม่จะโหลดไฟล์มาทับใน `YTOffline` แล้วรีโหลดตัวเองเลย
+หรือกด **ตั้งค่า → 🔄 เช็กอัปเดตแอป** เพื่ออัปเดตทันที (log อยู่ที่ `YTOffline/update.log`)
+
+### แบบติดตั้งเอง (ไม่อัปเดตอัตโนมัติ)
+
 ### 1) โหลดโปรเจกต์นี้มาไว้ในเครื่อง
 
 กดปุ่ม **Code → Download ZIP** บน GitHub แล้วแตกไฟล์ไว้ที่ไหนก็ได้ (หรือจะใช้ `git clone` ก็ได้)
@@ -95,6 +114,8 @@ bash host/install_mac_linux.sh
 
 ## อัปเดตเป็นเวอร์ชันใหม่
 
+ถ้าติดตั้งแบบง่าย ไม่ต้องทำอะไร (หรือกด 🔄 เช็กอัปเดตแอป) ถ้าติดตั้งเอง:
+
 1. โหลด ZIP ใหม่ แล้วแตกไฟล์ทับโฟลเดอร์เดิม
 2. รันสคริปต์ติดตั้งอีกครั้ง (รอบนี้จะเร็ว เพราะลงตัวอื่นไว้แล้ว)
 3. ที่ `chrome://extensions` กดปุ่ม 🔄 (Reload) ตรง YT Offline
@@ -115,6 +136,8 @@ extension/          Chrome extension (Manifest V3)
   popup.*           หน้าต่างหลัก
   content.*         ปุ่มลอยบนหน้า YouTube
   fb.*              กล่องลากวาง + ปุ่ม ⬇ บนวิดีโอใน Facebook
+get.sh / get.ps1    ติดตั้งคำสั่งเดียวลง ~/YTOffline (Mac / Windows)
+index.html          หน้าติดตั้ง (GitHub Pages)
 host/
   yt_offline_host.py   Native Messaging host → เรียก yt-dlp
   install_*            สคริปต์ติดตั้ง / ถอนการติดตั้ง

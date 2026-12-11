@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ติดตั้ง YT Offline</title>
+<link rel="icon" href="extension/icons/48.png">
+<style>
+  :root { --pri: #dc2626; --pri2: #b91c1c; --line: #e5e2ee; --mut: #6b6880; --bg: #f7f6fb; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.6 system-ui, "Noto Sans Thai", sans-serif; background: var(--bg); color: #1f1d2b; }
+  header { background: linear-gradient(90deg, #dc2626, #ea580c); color: #fff; padding: 28px 20px; }
+  header .in, main { max-width: 760px; margin: 0 auto; }
+  header .in { display: flex; gap: 16px; align-items: center; }
+  header img { width: 56px; height: 56px; border-radius: 14px; background: #fff2; }
+  h1 { margin: 0; font-size: 26px; }
+  header p { margin: 2px 0 0; opacity: .9; }
+  main { padding: 20px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-bottom: 16px; }
+  h2 { margin: 0 0 6px; font-size: 19px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  .tabs button { font: inherit; border: 1px solid var(--line); background: #fff; border-radius: 99px; padding: 8px 16px; cursor: pointer; }
+  .tabs button.on { background: var(--pri); border-color: var(--pri); color: #fff; font-weight: 600; }
+  ol { padding-left: 22px; margin: 8px 0 0; }
+  li { margin: 10px 0; }
+  .cmd { display: flex; gap: 8px; align-items: stretch; margin: 8px 0; }
+  code.box { flex: 1; display: block; background: #1f1d2b; color: #e9e5ff; padding: 10px 12px; border-radius: 10px; font-size: 13px; overflow-x: auto; white-space: nowrap; }
+  code { background: #fee2e2; padding: 1px 6px; border-radius: 6px; font-size: 14px; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 600; border: 0; border-radius: 10px; padding: 10px 16px; cursor: pointer; text-decoration: none; background: var(--pri); color: #fff; white-space: nowrap; }
+  .btn:hover { background: var(--pri2); }
+  .btn.ghost { background: #fff; color: var(--pri); border: 1px solid var(--pri); }
+  .big { font-size: 18px; padding: 14px 22px; }
+  .muted { color: var(--mut); font-size: 14px; }
+  .rec { font-size: 12px; background: #dcfce7; color: #166534; padding: 2px 8px; border-radius: 99px; margin-left: 6px; vertical-align: middle; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header><div class="in">
+  <img src="extension/icons/128.png" alt="">
+  <div><h1>YT Offline</h1><p>โหลด YouTube / Facebook เป็น MP4 หรือ MP3 เก็บไว้ดูออฟไลน์ <span id="ver"></span></p></div>
+</div></header>
+
+<main>
+  <div class="tabs" id="tabs">
+    <button data-os="mac">🍎 Mac</button>
+    <button data-os="win">🪟 Windows</button>
+    <button data-os="zip">📦 ติดตั้งเอง (ไม่อัปเดตอัตโนมัติ)</button>
+  </div>
+
+  <section class="card" data-for="mac">
+    <h2>Mac: ติดตั้งแบบอัปเดตอัตโนมัติ <span class="rec">แนะนำ</span></h2>
+    <div class="muted">ติดตั้งครั้งเดียว ต่อไปแอปเช็กอัปเดตเองทุก 30 นาที หรือกด 🔄 ในหน้าตั้งค่าเพื่ออัปเดตทันที</div>
+    <ol>
+      <li>ควรมี <a href="https://brew.sh" target="_blank">Homebrew</a> ก่อน (ใช้ติดตั้ง Python, ffmpeg, deno ให้)</li>
+      <li>เปิด <b>Terminal</b> (กด ⌘ + Space แล้วพิมพ์ <code>Terminal</code>)</li>
+      <li>คัดลอกคำสั่งนี้ไปวางใน Terminal แล้วกด Enter
+        <div class="cmd"><code class="box" id="cmdMac">curl -fsSL https://raw.githubusercontent.com/kengamp2555/yt-offline/main/get.sh | bash</code>
+          <button class="btn" data-copy="cmdMac">📋 คัดลอก</button></div>
+        <div class="muted">จะสร้างโฟลเดอร์ <code>YTOffline</code> ในโฟลเดอร์บ้าน ติดตั้ง yt-dlp + ffmpeg + deno แล้วเปิด Finder ให้</div></li>
+      <li>เปิด Chrome แล้วไปที่ <code>chrome://extensions</code>
+        <button class="btn ghost" data-copy-text="chrome://extensions">📋 คัดลอกที่อยู่</button></li>
+      <li>เปิด <b>Developer mode</b> (มุมขวาบน) → กด <b>Load unpacked</b> → เลือกโฟลเดอร์ <code>YTOffline/extension</code></li>
+      <li><b>ปิด Chrome ทั้งหมด (⌘Q)</b> แล้วเปิดใหม่ → กดไอคอน YT Offline ถ้าขึ้นป้ายเขียว "พร้อม" ใช้ได้เลย ✅</li>
+    </ol>
+  </section>
+
+  <section class="card" data-for="win" hidden>
+    <h2>Windows: ติดตั้งแบบอัปเดตอัตโนมัติ <span class="rec">แนะนำ</span></h2>
+    <div class="muted">ติดตั้งครั้งเดียว ต่อไปแอปเช็กอัปเดตเองทุก 30 นาที หรือกด 🔄 ในหน้าตั้งค่าเพื่ออัปเดตทันที</div>
+    <ol>
+      <li>กดปุ่ม <b>Start</b> พิมพ์ <code>PowerShell</code> แล้วเปิด <b>Windows PowerShell</b> (ไม่ต้อง Run as administrator)</li>
+      <li>คัดลอกคำสั่งนี้ไปวาง (คลิกขวาเพื่อวาง) แล้วกด Enter
+        <div class="cmd"><code class="box" id="cmdWin">powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/kengamp2555/yt-offline/main/get.ps1 | iex"</code>
+          <button class="btn" data-copy="cmdWin">📋 คัดลอก</button></div>
+        <div class="muted">จะสร้างโฟลเดอร์ <code>YTOffline</code> ใน <code>C:\Users\ชื่อคุณ</code> ติดตั้ง Python / ffmpeg / deno ผ่าน winget ถ้ายังไม่มี</div></li>
+      <li>เปิด Chrome (หรือ Edge) แล้วไปที่ <code>chrome://extensions</code>
+        <button class="btn ghost" data-copy-text="chrome://extensions">📋 คัดลอกที่อยู่</button></li>
+      <li>เปิด <b>Developer mode</b> → กด <b>Load unpacked</b> → เลือกโฟลเดอร์ <code>YTOffline\extension</code></li>
+      <li><b>ปิดเบราว์เซอร์ทุกหน้าต่าง</b> แล้วเปิดใหม่ → กดไอคอน YT Offline ถ้าขึ้นป้ายเขียว "พร้อม" ใช้ได้เลย ✅</li>
+    </ol>
+  </section>
+
+  <section class="card" data-for="zip" hidden>
+    <h2>ติดตั้งเองจากไฟล์ zip</h2>
+    <div class="muted">ต้องโหลด zip ใหม่เองทุกครั้งที่มีเวอร์ชันใหม่</div>
+    <p><a class="btn big" id="dl" href="https://github.com/kengamp2555/yt-offline/archive/refs/heads/main.zip">⬇️ ดาวน์โหลด YT Offline (.zip)</a></p>
+    <ol>
+      <li>แตกไฟล์ zip ไว้ในโฟลเดอร์ที่จะไม่ลบ</li>
+      <li>ติดตั้งตัวช่วย: Windows ดับเบิลคลิก <code>host\install_windows.bat</code> / Mac รัน <code>bash host/install_mac_linux.sh</code></li>
+      <li>เปิด <code>chrome://extensions</code> → เปิด <b>Developer mode</b> → <b>Load unpacked</b> → เลือกโฟลเดอร์ <code>extension</code> → ปิดเบราว์เซอร์แล้วเปิดใหม่</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <h2>เคยติดตั้งแบบเก่าไว้แล้ว?</h2>
+    <ol>
+      <li>รันคำสั่งของ Mac / Windows ด้านบน 1 ครั้ง</li>
+      <li>ที่ <code>chrome://extensions</code> กด <b>Remove</b> YT Offline ตัวเก่า แล้ว <b>Load unpacked</b> โฟลเดอร์ <code>YTOffline/extension</code> แทน</li>
+      <li>ปิดเบราว์เซอร์แล้วเปิดใหม่ ตั้งค่าเดิม (ความละเอียด, โฟลเดอร์, คุกกี้) ต้องตั้งใหม่อีกครั้ง</li>
+    </ol>
+  </section>
+  <p class="muted" style="text-align:center">ใช้สำหรับดูหรือฟังส่วนตัวแบบออฟไลน์เท่านั้น ห้ามนำไปเผยแพร่ซ้ำ</p>
+</main>
+<script>
+  const show = (os) => {
+    document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.os === os));
+    document.querySelectorAll("[data-for]").forEach(s => (s.hidden = s.dataset.for !== os));
+  };
+  document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => show(b.dataset.os));
+  const ua = navigator.userAgent;
+  show(/Windows/i.test(ua) ? "win" : /Mac/i.test(ua) ? "mac" : "zip");
+
+  const flash = (b) => { const t = b.textContent; b.textContent = "✓ คัดลอกแล้ว"; setTimeout(() => (b.textContent = t), 1500); };
+  document.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
+    await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent.trim()); flash(b);
+  });
+  document.querySelectorAll("[data-copy-text]").forEach(b => b.onclick = async () => {
+    await navigator.clipboard.writeText(b.dataset.copyText); flash(b);
+  });
+  fetch("https://raw.githubusercontent.com/kengamp2555/yt-offline/main/extension/manifest.json?t=" + Date.now())
+    .then(r => r.json()).then(j => {
+      document.getElementById("ver").textContent = "• เวอร์ชันล่าสุด v" + j.version;
+      document.getElementById("dl").textContent = "⬇️ ดาวน์โหลด YT Offline v" + j.version + " (.zip)";
+    }).catch(() => {});
+</script>
+</body>
+</html>
