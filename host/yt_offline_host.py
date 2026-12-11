@@ -114,16 +114,22 @@ def video_format(quality):
 def common_args(outdir, sub, playlist):
     base = Path(outdir) / sub
     if playlist:
-        tmpl = str(base / "%(playlist_title|Playlist)s" /
-                   "%(playlist_index|0)02d - %(title)s.%(ext)s")
+        # .NB = cut to N *bytes*: Thai is 3 bytes/char and macOS allows
+        # only 255 bytes per file name (incl. ".webp"/".temp" suffixes).
+        tmpl = str(base / "%(playlist_title|Playlist).90B" /
+                   "%(playlist_index|0)02d - %(title).150B.%(ext)s")
     else:
-        tmpl = str(base / "%(title)s.%(ext)s")
+        tmpl = str(base / "%(title).170B.%(ext)s")
     return [
         "--newline", "--no-colors", "--progress",
         "--yes-playlist" if playlist else "--no-playlist",
         "--windows-filenames", "--trim-filenames", "150",
         "--no-overwrites", "--ignore-errors",
         "--embed-metadata",
+        # Facebook titles start with "2.9K views · 21 reactions | ..." – drop it,
+        # and collapse line breaks / runs of spaces.
+        "--replace-in-metadata", "title", r"^(?=[^|]*\d)[^|]*·[^|]*\|\s*", "",
+        "--replace-in-metadata", "title", r"\s+", " ",
         "-o", tmpl,
         "--progress-template",
         "download:@@P %(progress._percent_str)s|%(progress._speed_str)s|"
