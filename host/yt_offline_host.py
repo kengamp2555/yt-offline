@@ -255,6 +255,8 @@ def run_download(req):
             "YouTube ยังบล็อกอยู่ แม้ใช้คุกกี้แล้ว – ลองเปิดคลิปนี้ในเบราว์เซอร์ให้เล่นได้ก่อน แล้วรอสักพักค่อยลองใหม่")
     elif errors and not ok:
         msg["error"] = errors[-1]
+        if not cookies and re.search(r"log ?in|cookies|Cannot parse data|private", errors[-1], re.I):
+            msg["error"] += "\n→ คลิปนี้อาจต้องล็อกอิน: เปิด ตั้งค่า → ใช้คุกกี้จากเบราว์เซอร์ แล้วกดลองใหม่"
     elif not files:
         msg["error"] = "ไม่ได้ไฟล์ (อาจโหลดไว้แล้ว หรือวิดีโอไม่รองรับ)"
     send(msg)

@@ -1,12 +1,12 @@
 const $ = (s) => document.querySelector(s);
 const send = (msg) => chrome.runtime.sendMessage(msg);
 
-const DEFAULTS = { format: "mp4", quality: "720", outdir: "", cookies: "" };
-const FORMAT_LABEL = { mp4: "MP4", mp3: "MP3", both: "MP4+MP3" };
+const DEFAULTS = { format: "mp4", quality: "720", outdir: "", cookies: "", fbBox: true };
+const FORMAT_LABEL = { mp4: "MP4", mp3: "MP3", both: "MP4+MP3", img: "รูป" };
 const STATUS_LABEL = { queued: "รอคิว", running: "กำลังโหลด", done: "เสร็จแล้ว", error: "ผิดพลาด" };
 
 function isYouTube(url) {
-  return /^https?:\/\/(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\//.test(url || "");
+  return /^https?:\/\/(www\.|m\.|music\.|web\.)?(youtube\.com|youtu\.be|facebook\.com|fb\.watch)\//.test(url || "");
 }
 function hasPlaylist(url) {
   try { return new URL(url).searchParams.has("list"); } catch { return false; }
@@ -18,11 +18,12 @@ async function init() {
   $("#quality").value = s.quality;
   $("#outdir").value = s.outdir;
   $("#cookies").value = s.cookies;
+  $("#fbBox").checked = s.fbBox !== false;
 
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (tab && isYouTube(tab.url)) {
     $("#url").value = tab.url;
-    $("#pageTitle").textContent = (tab.title || "").replace(/^\(\d+\+?\)\s*/, "").replace(/ - YouTube( Music)?$/, "");
+    $("#pageTitle").textContent = (tab.title || "").replace(/^\(\d+\+?\)\s*/, "").replace(/ [-|] (YouTube( Music)?|Facebook)$/, "");
   }
   refreshPlaylistRow();
   syncQualityState();
@@ -35,6 +36,7 @@ async function init() {
   );
   $("#quality").addEventListener("change", (e) => chrome.storage.sync.set({ quality: e.target.value }));
   $("#outdir").addEventListener("change", (e) => chrome.storage.sync.set({ outdir: e.target.value.trim() }));
+  $("#fbBox").addEventListener("change", (e) => chrome.storage.sync.set({ fbBox: e.target.checked, fbBoxMin: false }));
   $("#cookies").addEventListener("change", (e) => chrome.storage.sync.set({ cookies: e.target.value }));
   $("#url").addEventListener("input", () => { $("#pageTitle").textContent = ""; refreshPlaylistRow(); });
 

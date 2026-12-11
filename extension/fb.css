@@ -1,0 +1,19 @@
+#ytoff-box { position: fixed; left: 24px; top: 45vh; z-index: 2147483000; width: 190px; background: #fff; border: 2px dashed #e52d27; border-radius: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.18); font: 13px/1.35 system-ui, "Noto Sans Thai", "Leelawadee UI", sans-serif; color: #1c1e21; user-select: none; transition: transform .15s, box-shadow .15s; }
+#ytoff-box.dragging { transform: scale(1.06); box-shadow: 0 0 0 6px rgba(229,45,39,.2), 0 10px 30px rgba(0,0,0,.25); }
+#ytoff-box .hdr { display: flex; justify-content: space-between; align-items: center; padding: 7px 10px; background: #e52d27; color: #fff; font-weight: 700; border-radius: 11px 11px 0 0; cursor: move; }
+#ytoff-box .min { border: 0; background: rgba(255,255,255,.25); color: #fff; width: 22px; height: 22px; border-radius: 6px; cursor: pointer; font-weight: 700; line-height: 1; }
+#ytoff-box .zone { margin: 8px; padding: 12px 6px; border: 1.5px dashed #c9ccd1; border-radius: 10px; text-align: center; display: flex; flex-direction: column; gap: 3px; transition: background .1s, border-color .1s; }
+#ytoff-box .zone b { font-size: 20px; }
+#ytoff-box .zone.over { background: #fde8e7; border-color: #e52d27; border-style: solid; }
+#ytoff-box .msg { display: none; margin: 0 8px 8px; padding: 6px 8px; border-radius: 8px; font-size: 12px; }
+#ytoff-box .msg.show { display: block; }
+#ytoff-box .msg.ok { background: #e3f6e8; color: #1a7f37; }
+#ytoff-box .msg.bad { background: #fff4e5; color: #8a4b00; }
+#ytoff-boxfab { position: fixed; left: 24px; bottom: 24px; z-index: 2147483000; width: 44px; height: 44px; border-radius: 50%; border: 0; background: #e52d27; color: #fff; font-size: 20px; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+#ytoff-chip { position: fixed; z-index: 2147483001; display: none; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%; background: #e52d27; color: #fff; font: 700 18px system-ui, sans-serif; cursor: grab; box-shadow: 0 2px 10px rgba(0,0,0,.4); border: 2px solid #fff; }
+#ytoff-chip:active { cursor: grabbing; }
+@media (prefers-color-scheme: dark) {
+  #ytoff-box { background: #242526; color: #e4e6eb; }
+  #ytoff-box .zone { border-color: #4e4f50; }
+  #ytoff-box .zone.over { background: #3a1f1e; }
+}

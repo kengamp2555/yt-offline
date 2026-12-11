@@ -1,18 +1,60 @@
 {
   "manifest_version": 3,
   "name": "YT Offline – MP4/MP3",
-  "version": "1.1.0",
-  "description": "โหลดวิดีโอ YouTube เป็น MP4 หรือ MP3 ไว้ดู/ฟังแบบออฟไลน์ (ใช้ yt-dlp ในเครื่อง)",
+  "version": "1.2.0",
+  "description": "โหลดวิดีโอ YouTube / Facebook เป็น MP4 หรือ MP3 และบันทึกรูปจาก Facebook ด้วยการลากวาง (ใช้ yt-dlp ในเครื่อง)",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqvVolBKV4rH1lg+WZBYxTFvHvGyZfcZ5OPV7iqYY4PhnoCsTvzwlkrKLjAxc6mtIxL8/jqmMnzFmUxqFlVvjgA21I9FlNJnK1W4oAFTnuHD5tm7yYaxIN1DtzB2uAUAssJcFImjc1dr16FnARf0Kl6Xcz+XaB/hmsRt2AZi+uVlkpDshfXATq/S6tSdJGGEhbCTS9J/yIlcugJud6hUpdxfRgPJLgz/Bu8Mh+zvgYKjyRjLBevh9aO73LG0Oz3Hm+nOtWAloxeXB1JjToYddlbHkrKMaP2iJRokUP7vYFCEBc+LqHo6f9AXCwji9lBq0oGL3PTa9pSNORwuqezAPowIDAQAB",
-  "permissions": ["nativeMessaging", "storage", "contextMenus", "notifications", "activeTab"],
-  "host_permissions": ["https://www.youtube.com/*", "https://m.youtube.com/*", "https://music.youtube.com/*"],
-  "background": { "service_worker": "background.js" },
-  "action": { "default_popup": "popup.html", "default_title": "YT Offline" },
-  "content_scripts": [{
-    "matches": ["https://www.youtube.com/*"],
-    "js": ["content.js"],
-    "css": ["content.css"],
-    "run_at": "document_idle"
-  }],
-  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" }
+  "permissions": [
+    "nativeMessaging",
+    "storage",
+    "contextMenus",
+    "notifications",
+    "activeTab",
+    "downloads"
+  ],
+  "host_permissions": [
+    "https://www.youtube.com/*",
+    "https://m.youtube.com/*",
+    "https://music.youtube.com/*",
+    "https://*.facebook.com/*",
+    "https://*.fbcdn.net/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "YT Offline"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://*.facebook.com/*"
+      ],
+      "js": [
+        "fb.js"
+      ],
+      "css": [
+        "fb.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  }
 }

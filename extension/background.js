@@ -126,7 +126,7 @@ function notify(title, message) {
 function cleanUrl(url, playlist) {
   try {
     const u = new URL(url);
-    if (!playlist && u.searchParams.get("v")) {
+    if (!playlist && /(^|\.)youtube\.com$/.test(u.hostname) && u.searchParams.get("v")) {
       // Drop &list=… so a single video doesn't pull the whole mix.
       return `https://www.youtube.com/watch?v=${u.searchParams.get("v")}`;
     }
@@ -138,7 +138,7 @@ function cleanUrl(url, playlist) {
 
 // "(11) Song - YouTube" -> "Song"  (drop notification count and suffix)
 function cleanTitle(t) {
-  return (t || "").replace(/^\(\d+\+?\)\s*/, "").replace(/ - YouTube( Music)?$/, "").trim();
+  return (t || "").replace(/^\(\d+\+?\)\s*/, "").replace(/ [-|] (YouTube( Music)?|Facebook)$/, "").trim();
 }
 
 async function startDownload({ url, format, quality, playlist, title }) {
@@ -174,11 +174,59 @@ async function startDownload({ url, format, quality, playlist, title }) {
   return id;
 }
 
+// ---------- images (saved by Chrome itself, no helper needed) ----------
+// Chrome's downloads API rejects many non-ASCII names (e.g. Thai), so use
+// date + Facebook's own file id: FB_20261211-153012_123456_n.jpg
+function imageName(url) {
+  let base = "";
+  try { base = decodeURIComponent(new URL(url).pathname.split("/").pop() || ""); } catch {}
+  const ext = ((base.match(/\.(jpe?g|png|webp|gif)$/i) || [])[1] || "jpg").toLowerCase();
+  base = base.replace(/\.[^.]+$/, "").replace(/[^\w-]+/g, "").slice(0, 30);
+  const d = new Date();
+  const p2 = (n) => String(n).padStart(2, "0");
+  const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
+  return `YT-Offline/Facebook/FB_${stamp}${base ? "_" + base : ""}.${ext}`;
+}
+
+async function saveImage({ url, title }) {
+  const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const job = { id, url, title: title || "รูปภาพ", format: "img", status: "running", percent: 0, files: [], createdAt: Date.now() };
+  chain = chain.then(async () => setJobs([job, ...(await getJobs())]));
+  await chain;
+  try {
+    const downloadId = await chrome.downloads.download({
+      url,
+      filename: imageName(url),
+      conflictAction: "uniquify",
+      saveAs: false,
+    });
+    await updateJob(id, { downloadId });
+  } catch (e) {
+    await updateJob(id, { status: "error", error: e.message });
+  }
+  return id;
+}
+
+chrome.downloads.onChanged.addListener(async (d) => {
+  if (!d.state && !d.error) return;
+  const job = (await getJobs()).find((j) => j.downloadId === d.id);
+  if (!job) return;
+  if (d.state?.current === "complete") {
+    const [item] = await chrome.downloads.search({ id: d.id });
+    await updateJob(job.id, { status: "done", percent: 100, files: item ? [item.filename] : [] });
+  } else if (d.state?.current === "interrupted" || d.error) {
+    await updateJob(job.id, { status: "error", error: "บันทึกรูปไม่สำเร็จ: " + (d.error?.current || "") });
+  }
+});
+
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   (async () => {
     switch (msg.cmd) {
       case "download":
         reply({ id: await startDownload(msg) });
+        break;
+      case "saveImage":
+        reply({ id: await saveImage(msg) });
         break;
       case "cancel":
         post({ type: "cancel", id: msg.id });
@@ -225,14 +273,14 @@ chrome.runtime.onInstalled.addListener(() => {
         id,
         title,
         contexts: ["link", "page", "video"],
-        documentUrlPatterns: ["https://www.youtube.com/*", "https://m.youtube.com/*", "https://music.youtube.com/*"],
+        documentUrlPatterns: ["https://www.youtube.com/*", "https://m.youtube.com/*", "https://music.youtube.com/*", "https://*.facebook.com/*"],
       });
     }
   });
 });
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   const url = info.linkUrl || info.srcUrl || info.pageUrl || tab?.url;
-  if (!url || !/youtube\.com|youtu\.be/.test(url)) return;
+  if (!url || !/youtube\.com|youtu\.be|facebook\.com|fb\.watch/.test(url)) return;
   const title = info.linkUrl ? "" : cleanTitle(tab?.title);
   startDownload({ url, format: info.menuItemId, title });
 });
