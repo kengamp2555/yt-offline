@@ -1,0 +1,22 @@
+name: check
+on: [push, pull_request]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: manifest.json is valid and versions match
+        run: |
+          python3 - <<'PY'
+          import json, re
+          m = json.load(open("extension/manifest.json"))
+          host = re.search(r'HOST_VERSION = "([^"]+)"', open("host/yt_offline_host.py").read()).group(1)
+          assert m["version"] == host, f"manifest {m['version']} != host {host}"
+          print("manifest ok", m["version"])
+          PY
+      - name: JS syntax
+        run: for f in extension/*.js; do node --check "$f"; done
+      - name: Python syntax
+        run: python3 -m py_compile host/yt_offline_host.py
+      - name: Shell syntax
+        run: bash -n host/install_mac_linux.sh && bash -n host/uninstall_mac_linux.sh
